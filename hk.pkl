@@ -31,4 +31,18 @@ hooks {
             ["check_conventional_commit"] = Builtins.check_conventional_commit
         }
     }
+    ["pre-push"] {
+        steps {
+            ["go_test"] {
+                glob = List("**/*.go", "go.mod", "go.sum")
+                workspace_indicator = "go.mod"
+                check = "go test -race ./..."
+            }
+            ["go_build_android"] {
+                glob = List("**/*.go", "go.mod", "go.sum")
+                workspace_indicator = "go.mod"
+                check = "CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build ./..."
+            }
+        }
+    }
 }
