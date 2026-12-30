@@ -1,0 +1,9 @@
+[tools]
+"go:github.com/betterleaks/betterleaks/v2" = "2.0.3"
+go = "1.27.3"
+hk = "2.19.0"
+just = "1.59.0"
+taplo = "0.10.0"
+
+[hooks]
+postinstall = "hk install"

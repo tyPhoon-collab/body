@@ -1,0 +1,34 @@
+amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
+
+steps {
+    // Baseline file & Git hygiene
+    ["trailing_whitespace"] = Builtins.trailing_whitespace
+    ["newlines"] = Builtins.newlines
+    ["mixed_line_ending"] = Builtins.mixed_line_ending
+    ["check_merge_conflict"] = Builtins.check_merge_conflict
+    ["check_added_large_files"] = Builtins.check_added_large_files
+    ["check_case_conflict"] = Builtins.check_case_conflict
+    ["check_symlinks"] = Builtins.check_symlinks
+    ["check_executables_have_shebangs"] = Builtins.check_executables_have_shebangs
+    ["check_shebang_scripts_are_executable"] = Builtins.check_shebang_scripts_are_executable
+
+    // Go, TOML, secret scanning
+    ["go_fmt"] = Builtins.go_fmt
+    ["go_vet"] = Builtins.go_vet
+    ["taplo_format"] = Builtins.taplo_format
+    ["betterleaks"] = Builtins.betterleaks
+}
+
+hooks {
+    ["pre-commit"] {
+        fix = true
+        stash = "git"
+        steps = module.steps
+    }
+    ["commit-msg"] {
+        steps {
+            ["check_conventional_commit"] = Builtins.check_conventional_commit
+        }
+    }
+}
