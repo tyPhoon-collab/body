@@ -33,11 +33,9 @@ func main() {
 	}
 
 	deps := tools.Deps{
-		Runner: termux.NewExecRunner(cfg.CommandTimeout),
-		Locks:  termux.NewLocks(),
-		Options: tools.Options{
-			TempDir: cfg.TempDir,
-		},
+		Runner:  termux.NewExecRunner(cfg.CommandTimeout),
+		Locks:   termux.NewLocks(),
+		TempDir: cfg.TempDir,
 	}
 
 	httpServer := &http.Server{
@@ -49,6 +47,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	serveErr := make(chan error, 1)
 	go func() {
 		logger.Info("starting body MCP server",
 			"addr", cfg.Addr,
@@ -56,13 +55,17 @@ func main() {
 			"command_timeout", cfg.CommandTimeout.String(),
 		)
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			logger.Error("http server error", "error", err)
-			stop()
+			serveErr <- err
 		}
 	}()
 
-	<-ctx.Done()
-	logger.Info("shutting down body MCP server")
+	select {
+	case err := <-serveErr:
+		logger.Error("http server error", "error", err)
+		os.Exit(1)
+	case <-ctx.Done():
+		logger.Info("shutting down body MCP server")
+	}
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

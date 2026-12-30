@@ -36,11 +36,7 @@ func registerSpeak(s *mcp.Server, deps Deps) {
 		defer deps.Locks.TTS.Unlock()
 
 		// Pass text via stdin to avoid flag parsing issues when text starts with '-'.
-		stdout, err := deps.Runner.Run(ctx, text, "termux-tts-speak")
-		if err != nil {
-			return nil, OKOutput{}, err
-		}
-		if err := termux.CheckOutputError("termux-tts-speak", stdout); err != nil {
+		if err := termux.RunChecked(ctx, deps.Runner, text, "termux-tts-speak"); err != nil {
 			return nil, OKOutput{}, err
 		}
 

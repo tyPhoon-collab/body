@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"image"
 	"image/jpeg"
-	_ "image/png"
 
 	"golang.org/x/image/draw"
 )
@@ -25,9 +24,9 @@ func ResizeJPEG(raw []byte, maxWidth int, quality int) ([]byte, error) {
 		quality = DefaultJPEGQuality
 	}
 
-	src, format, err := image.Decode(bytes.NewReader(raw))
+	src, err := jpeg.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("decode image: %w", err)
+		return nil, fmt.Errorf("decode jpeg: %w", err)
 	}
 
 	bounds := src.Bounds()
@@ -37,24 +36,20 @@ func ResizeJPEG(raw []byte, maxWidth int, quality int) ([]byte, error) {
 	}
 
 	longest := max(w, h)
-	if longest <= maxWidth && format == "jpeg" {
+	if longest <= maxWidth {
 		return raw, nil
 	}
 
-	var dst image.Image = src
-	if longest > maxWidth {
-		var newW, newH int
-		if w >= h {
-			newW = maxWidth
-			newH = max(1, (h*maxWidth+w/2)/w)
-		} else {
-			newH = maxWidth
-			newW = max(1, (w*maxWidth+h/2)/h)
-		}
-		scaled := image.NewRGBA(image.Rect(0, 0, newW, newH))
-		draw.BiLinear.Scale(scaled, scaled.Bounds(), src, bounds, draw.Over, nil)
-		dst = scaled
+	var newW, newH int
+	if w >= h {
+		newW = maxWidth
+		newH = max(1, (h*maxWidth+w/2)/w)
+	} else {
+		newH = maxWidth
+		newW = max(1, (w*maxWidth+h/2)/h)
 	}
+	dst := image.NewRGBA(image.Rect(0, 0, newW, newH))
+	draw.BiLinear.Scale(dst, dst.Bounds(), src, bounds, draw.Over, nil)
 
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality}); err != nil {

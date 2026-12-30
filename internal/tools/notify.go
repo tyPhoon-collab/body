@@ -40,11 +40,7 @@ func registerNotify(s *mcp.Server, deps Deps) {
 		}
 		defer deps.Locks.Notification.Unlock()
 
-		stdout, err := deps.Runner.Run(ctx, "", "termux-notification", args...)
-		if err != nil {
-			return nil, OKOutput{}, err
-		}
-		if err := termux.CheckOutputError("termux-notification", stdout); err != nil {
+		if err := termux.RunChecked(ctx, deps.Runner, "", "termux-notification", args...); err != nil {
 			return nil, OKOutput{}, err
 		}
 

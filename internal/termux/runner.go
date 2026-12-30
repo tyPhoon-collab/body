@@ -64,26 +64,25 @@ func (r *ExecRunner) Run(ctx context.Context, stdin string, name string, args ..
 	return stdout.Bytes(), nil
 }
 
-// RunJSON executes a command that returns JSON and validates that no "error" key is present.
+// RunChecked executes a command and checks stdout for Termux:API's exit-0 JSON error pattern.
+func RunChecked(ctx context.Context, runner Runner, stdin string, name string, args ...string) error {
+	stdout, err := runner.Run(ctx, stdin, name, args...)
+	if err != nil {
+		return err
+	}
+	return CheckOutputError(name, stdout)
+}
+
+// RunJSON executes a command that returns a single JSON value and validates that no "error" key is present.
 func RunJSON(ctx context.Context, runner Runner, name string, args ...string) (any, error) {
-	out, err := runner.Run(ctx, "", name, args...)
+	items, err := RunJSONStream(ctx, runner, name, args...)
 	if err != nil {
 		return nil, err
 	}
-	trimmed := bytes.TrimSpace(out)
-	if len(trimmed) == 0 {
-		return nil, fmt.Errorf("%s returned empty output", name)
+	if len(items) != 1 {
+		return nil, fmt.Errorf("%s returned %d JSON values, expected 1", name, len(items))
 	}
-
-	var parsed any
-	if err := json.Unmarshal(trimmed, &parsed); err != nil {
-		return nil, fmt.Errorf("%s returned invalid JSON: %w", name, err)
-	}
-
-	if errMsg := extractJSONError(parsed); errMsg != "" {
-		return nil, fmt.Errorf("%s error: %s", name, errMsg)
-	}
-	return parsed, nil
+	return items[0], nil
 }
 
 // RunJSONStream executes a command that outputs one or more concatenated JSON values

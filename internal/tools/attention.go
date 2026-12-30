@@ -45,11 +45,7 @@ func registerAttention(s *mcp.Server, deps Deps) {
 		defer deps.Locks.Attention.Unlock()
 
 		if vibrateMs > 0 {
-			stdout, err := deps.Runner.Run(ctx, "", "termux-vibrate", "-d", strconv.Itoa(vibrateMs))
-			if err != nil {
-				return nil, OKOutput{}, err
-			}
-			if err := termux.CheckOutputError("termux-vibrate", stdout); err != nil {
+			if err := termux.RunChecked(ctx, deps.Runner, "", "termux-vibrate", "-d", strconv.Itoa(vibrateMs)); err != nil {
 				return nil, OKOutput{}, err
 			}
 		}
@@ -59,11 +55,7 @@ func registerAttention(s *mcp.Server, deps Deps) {
 			if *in.Torch {
 				state = "on"
 			}
-			stdout, err := deps.Runner.Run(ctx, "", "termux-torch", state)
-			if err != nil {
-				return nil, OKOutput{}, err
-			}
-			if err := termux.CheckOutputError("termux-torch", stdout); err != nil {
+			if err := termux.RunChecked(ctx, deps.Runner, "", "termux-torch", state); err != nil {
 				return nil, OKOutput{}, err
 			}
 		}

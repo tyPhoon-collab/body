@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"sync"
 
 	"body/internal/termux"
 
@@ -24,21 +25,27 @@ func registerContext(s *mcp.Server, deps Deps) {
 		Name:        "get_context",
 		Description: "Get current Android device state in one call: battery status, Wi-Fi connection info, audio volumes, and optionally last-known network location. Individual failures are returned as {\"error\": \"...\"} without failing the whole call.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in ContextInput) (*mcp.CallToolResult, ContextOutput, error) {
-		out := ContextOutput{
-			Battery: runJSONOrError(ctx, deps.Runner, "termux-battery-status"),
-			WiFi:    runJSONOrError(ctx, deps.Runner, "termux-wifi-connectioninfo"),
-			Volume:  runJSONOrError(ctx, deps.Runner, "termux-volume"),
-		}
+		var (
+			out ContextOutput
+			wg  sync.WaitGroup
+		)
+
+		wg.Go(func() { out.Battery = runJSONOrError(ctx, deps.Runner, "termux-battery-status") })
+		wg.Go(func() { out.WiFi = runJSONOrError(ctx, deps.Runner, "termux-wifi-connectioninfo") })
+		wg.Go(func() { out.Volume = runJSONOrError(ctx, deps.Runner, "termux-volume") })
 
 		if in.IncludeLocation {
-			if err := deps.Locks.Location.Lock(ctx); err != nil {
-				out.Location = map[string]string{"error": err.Error()}
-			} else {
+			wg.Go(func() {
+				if err := deps.Locks.Location.Lock(ctx); err != nil {
+					out.Location = map[string]string{"error": err.Error()}
+					return
+				}
+				defer deps.Locks.Location.Unlock()
 				out.Location = runJSONOrError(ctx, deps.Runner, "termux-location", "-p", "network", "-r", "last")
-				deps.Locks.Location.Unlock()
-			}
+			})
 		}
 
+		wg.Wait()
 		return nil, out, nil
 	})
 }

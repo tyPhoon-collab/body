@@ -54,7 +54,7 @@ func registerLook(s *mcp.Server, deps Deps) {
 		}
 		defer deps.Locks.Camera.Unlock()
 
-		tmpFile, err := os.CreateTemp(deps.Options.TempDir, "body-look-*.jpg")
+		tmpFile, err := os.CreateTemp(deps.TempDir, "body-look-*.jpg")
 		if err != nil {
 			return nil, nil, fmt.Errorf("create temp photo file: %w", err)
 		}
@@ -65,11 +65,7 @@ func registerLook(s *mcp.Server, deps Deps) {
 		}
 		defer os.Remove(tmpPath)
 
-		stdout, err := deps.Runner.Run(ctx, "", "termux-camera-photo", "-c", camID, tmpPath)
-		if err != nil {
-			return nil, nil, err
-		}
-		if err := termux.CheckOutputError("termux-camera-photo", stdout); err != nil {
+		if err := termux.RunChecked(ctx, deps.Runner, "", "termux-camera-photo", "-c", camID, tmpPath); err != nil {
 			return nil, nil, err
 		}
 

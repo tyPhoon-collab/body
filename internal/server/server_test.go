@@ -219,11 +219,9 @@ func TestToolsEndToEnd(t *testing.T) {
 		TempDir: tmpDir,
 	}
 	deps := tools.Deps{
-		Runner: runner,
-		Locks:  termux.NewLocks(),
-		Options: tools.Options{
-			TempDir: tmpDir,
-		},
+		Runner:  runner,
+		Locks:   termux.NewLocks(),
+		TempDir: tmpDir,
 	}
 	h := server.NewHandler(cfg, deps, nil)
 	session := newTestClientSession(t, h, nil)
