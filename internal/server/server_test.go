@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"body/internal/config"
 	"body/internal/server"
@@ -151,8 +152,8 @@ func TestHealthzAndAuth(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools failed: %v", err)
 	}
-	if len(listed.Tools) != 6 {
-		t.Fatalf("expected 6 tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 7 {
+		t.Fatalf("expected 7 tools, got %d", len(listed.Tools))
 	}
 }
 
@@ -171,15 +172,19 @@ func TestCloudflareTunnelPublicHostHeaderAllowed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTools via public Host header failed: %v", err)
 	}
-	if len(listed.Tools) != 6 {
-		t.Fatalf("expected 6 tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 7 {
+		t.Fatalf("expected 7 tools, got %d", len(listed.Tools))
 	}
 }
 
 func TestToolsEndToEnd(t *testing.T) {
 	tmpDir := t.TempDir()
 	sampleJPEG := makeSampleJPEG(t, 1600, 1200)
+	sampleAudio := []byte("fake-m4a-audio-bytes")
 	var lookEmptyFile bool
+	var listenEmptyFile bool
+	var listenStuckRecording bool
+	var listenInfoCalls int
 
 	runner := &fakeRunner{
 		fn: func(_ context.Context, _ string, name string, args ...string) ([]byte, error) {
@@ -206,6 +211,26 @@ func TestToolsEndToEnd(t *testing.T) {
 					return nil, os.WriteFile(outPath, nil, 0o600)
 				}
 				return nil, os.WriteFile(outPath, sampleJPEG, 0o600)
+			case "termux-microphone-record":
+				if slices.Contains(args, "-i") {
+					listenInfoCalls++
+					if listenStuckRecording || listenInfoCalls == 1 {
+						return []byte(`{"isRecording":true}`), nil
+					}
+					return []byte(`{"isRecording":false}`), nil
+				}
+				if slices.Contains(args, "-q") {
+					return []byte(`Recording stopped`), nil
+				}
+				idx := slices.Index(args, "-f")
+				if idx < 0 || idx+1 >= len(args) {
+					return nil, errors.New("missing -f path")
+				}
+				outPath := args[idx+1]
+				if listenEmptyFile {
+					return []byte(`Recording started`), os.WriteFile(outPath, nil, 0o600)
+				}
+				return []byte(`Recording started`), os.WriteFile(outPath, sampleAudio, 0o600)
 			case "termux-tts-speak", "termux-notification", "termux-vibrate", "termux-torch":
 				return nil, nil
 			default:
@@ -222,18 +247,19 @@ func TestToolsEndToEnd(t *testing.T) {
 		Runner:  runner,
 		Locks:   termux.NewLocks(),
 		TempDir: tmpDir,
+		Sleep:   func(context.Context, time.Duration) error { return nil },
 	}
 	h := server.NewHandler(cfg, deps, nil)
 	session := newTestClientSession(t, h, nil)
 	ctx := context.Background()
 
-	// All 6 tools registered
+	// All 7 tools registered
 	listed, err := session.ListTools(ctx, nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
 	}
-	if len(listed.Tools) != 6 {
-		t.Fatalf("expected 6 tools, got %d", len(listed.Tools))
+	if len(listed.Tools) != 7 {
+		t.Fatalf("expected 7 tools, got %d", len(listed.Tools))
 	}
 
 	// get_context: partial error in wifi, location included
@@ -307,6 +333,52 @@ func TestToolsEndToEnd(t *testing.T) {
 	}
 	lookEmptyFile = false
 
+	// listen: returns audio/mp4 content and cleans up temp dir
+	listenInfoCalls = 0
+	res, err = session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "listen",
+		Arguments: map[string]any{"duration_sec": 3},
+	})
+	if err != nil || res.IsError {
+		t.Fatalf("listen failed: err=%v res=%#v", err, res)
+	}
+	audioContent, ok := res.Content[0].(*mcp.AudioContent)
+	if !ok || audioContent.MIMEType != "audio/mp4" {
+		t.Fatalf("expected audio/mp4 content, got %#v", res.Content)
+	}
+	if !bytes.Equal(audioContent.Data, sampleAudio) {
+		t.Fatalf("unexpected audio bytes: got %q, want %q", audioContent.Data, sampleAudio)
+	}
+
+	// listen: invalid duration produces IsError=true
+	errRes, err = session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "listen",
+		Arguments: map[string]any{"duration_sec": 60},
+	})
+	if err != nil || !errRes.IsError {
+		t.Fatalf("expected IsError=true for out-of-range duration_sec, got err=%v res=%#v", err, errRes)
+	}
+
+	// listen: 0-byte file produces IsError=true
+	listenInfoCalls = 0
+	listenEmptyFile = true
+	errRes, err = session.CallTool(ctx, &mcp.CallToolParams{Name: "listen"})
+	if err != nil || !errRes.IsError {
+		t.Fatalf("expected IsError=true for empty audio file, got err=%v res=%#v", err, errRes)
+	}
+	listenEmptyFile = false
+
+	// listen: stuck recording returns IsError=true and calls -q cleanup
+	listenStuckRecording = true
+	errRes, err = session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "listen",
+		Arguments: map[string]any{"duration_sec": 1},
+	})
+	if err != nil || !errRes.IsError {
+		t.Fatalf("expected IsError=true for stuck recording, got err=%v res=%#v", err, errRes)
+	}
+	listenStuckRecording = false
+
 	// Temp dir must have no leftover files
 	entries, err := os.ReadDir(tmpDir)
 	if err != nil {
@@ -351,9 +423,9 @@ func TestToolsEndToEnd(t *testing.T) {
 		t.Fatalf("attention torch off failed: err=%v res=%#v", err, res)
 	}
 
-	// Verify speak received stdin and no extra flags
+	// Verify speak received stdin, torch off, and listen -q cleanup
 	calls := runner.Calls()
-	var sawSpeak, sawTorchOff bool
+	var sawSpeak, sawTorchOff, sawMicQuit bool
 	for _, c := range calls {
 		if c.Name == "termux-tts-speak" && c.Stdin == "-hello world" && len(c.Args) == 0 {
 			sawSpeak = true
@@ -361,11 +433,17 @@ func TestToolsEndToEnd(t *testing.T) {
 		if c.Name == "termux-torch" && slices.Equal(c.Args, []string{"off"}) {
 			sawTorchOff = true
 		}
+		if c.Name == "termux-microphone-record" && slices.Equal(c.Args, []string{"-q"}) {
+			sawMicQuit = true
+		}
 	}
 	if !sawSpeak {
 		t.Fatalf("expected termux-tts-speak with stdin '-hello world', calls=%#v", calls)
 	}
 	if !sawTorchOff {
 		t.Fatalf("expected termux-torch off, calls=%#v", calls)
+	}
+	if !sawMicQuit {
+		t.Fatalf("expected termux-microphone-record -q cleanup, calls=%#v", calls)
 	}
 }

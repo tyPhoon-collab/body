@@ -34,6 +34,7 @@ func (m *Mutex) Unlock() {
 // Locks groups per-resource locks to prevent concurrent hardware contention.
 type Locks struct {
 	Camera       *Mutex
+	Microphone   *Mutex
 	Sensor       *Mutex
 	TTS          *Mutex
 	Notification *Mutex
@@ -45,6 +46,7 @@ type Locks struct {
 func NewLocks() *Locks {
 	return &Locks{
 		Camera:       NewMutex(),
+		Microphone:   NewMutex(),
 		Sensor:       NewMutex(),
 		TTS:          NewMutex(),
 		Notification: NewMutex(),

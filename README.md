@@ -9,7 +9,7 @@ MCP Client ──(HTTPS / OAuth DCR)──▶ Cloudflare Zero Trust / Tunnel ─
 ```
 
 - エンドポイント: `POST /mcp`（Stateless Streamable HTTP）、`GET /healthz`
-- 提供 Tool（6 種）: `get_context`, `sense`, `look`, `speak`, `notify`, `attention`
+- 提供 Tool（7 種）: `get_context`, `sense`, `look`, `listen`, `speak`, `notify`, `attention`
 
 ## 開発・ビルド
 
