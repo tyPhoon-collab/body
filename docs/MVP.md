@@ -17,7 +17,8 @@ Meta Muse / OpenAI Dots から Cloudflare Tunnel 越しに Android 端末の基�
 実機検証（Android 16 / `aarch64` / Termux `0.118.3`）で確認済みの事実。
 
 - 動作確認済み: `termux-battery-status`, `termux-wifi-connectioninfo`, `termux-volume`, `termux-sensor`, `termux-tts-engines`, `termux-tts-speak`（stdin 渡し・実音確認済み）, `termux-camera-info`, `termux-camera-photo`（背面・前面）, `termux-microphone-record`（`aac`/`amr_wb`/`amr_nb`/`opus` のみ対応、`pcm` 非対応）, `termux-location`（`network` / `last`）, `termux-notification` / `-remove`, `termux-vibrate`, `termux-torch`
-- 不動作: `termux-speech-to-text`（非対話で `}` のみ返却）
+- 画面ロック時（実機検証済み）: 上記コマンドおよび `termux-notification-list` は画面ロック状態でも動作する（`termux-microphone-record` も無音にならず実音声を取得可能、`aac` デフォルトは 8kHz / 1ch）
+- 不動作: `termux-speech-to-text`（非対話で `}` のみ返却）、`termux-clipboard-get`（Termux フォアグラウンド時・ロック時ともに `rc=0` で空文字。Android 10+ のクリップボード読み取り制限により `com.termux.api` から取得不可）
 - 罠:
   - 権限エラーや失敗時でも終了コード `0` が返る
   - `termux-camera-photo` は失敗時に 0 バイトファイルを生成する場合がある
